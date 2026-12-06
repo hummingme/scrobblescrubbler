@@ -6,7 +6,7 @@
 import { getActiveTabId } from './lib/background.ts';
 import { action, namespace, type NSPort } from './lib/runtime.ts';
 import RequestListener from './services/request-listener.ts';
-import type { Message } from './types/messages.ts';
+import type { Message, DownloadFileMessage } from './types/messages.ts';
 
 const tabIds: Set<number> = new Set();
 let loggingEnabled = true;
@@ -22,8 +22,9 @@ async function run() {
     for (const id of ids) {
         addTabId(id);
     }
-    log(`started, found ${tabIds.size} last.fm tabs`);
-    if (!(await getActiveTabId())) {
+    const activeTabId = await getActiveTabId();
+    log(`started, found ${tabIds.size} last.fm tabs; activeTabId: ${activeTabId}`);
+    if (!activeTabId) {
         notifyNextContentscript(tabIds);
     }
     loggingEnabled = (await namespace.storage.session.get('loggingEnabled'))
@@ -53,6 +54,8 @@ function initMessageListener(requestListener: RequestListener) {
             adjustBrowserAction(tabId, message.jobsCount);
         } else if (message.type === 'RELOAD_TAB') {
             requestTabReload(message.url);
+        } else if (message.type === 'DOWNLOAD_FILE') {
+            downloadFile(message);
         }
     });
 }
@@ -192,6 +195,25 @@ async function requestTabReload(url: string) {
             await namespace.tabs.sendMessage(tabId, { type: 'RELOAD_TAB', url });
         }
     });
+}
+
+async function downloadFile(msg: DownloadFileMessage) {
+    if (!browser.downloads) {
+        err(
+            'The "downloads" permission is required  for downloading files. \
+This requires modifying the manifest file and rebuilding ScrobbleScrubbler.',
+        );
+    }
+    const url = URL.createObjectURL(msg.bits);
+    try {
+        await browser.downloads.download({
+            url,
+            filename: `scrobblescrubbler/${msg.filename}`,
+            saveAs: false,
+        });
+    } finally {
+        URL.revokeObjectURL(url);
+    }
 }
 
 function log(message: string) {

@@ -6,6 +6,7 @@
 import { canUseEqualsIgnoreCase, equalsFunction } from './data-queries.ts';
 import { scrobbleChanged } from './edit-changed.ts';
 import { getUserUrl, getUserName } from './lastfm-page.ts';
+import { messageBackground } from './message-background.ts';
 import postRequest from './post-request.ts';
 import { openDatabase, ScrubblerDB } from '../services/database.ts';
 import { error, log } from '../services/logger.ts';
@@ -20,7 +21,10 @@ import type { EditScrobbleJob } from '../types/jobs.ts';
 
 export default async function editScrobble(job: EditScrobbleJob, db: ScrubblerDB) {
     const url = `${getUserUrl()}/library/edit-track?edited-variation=library-track-scrobble`;
-    const { csrfmiddlewaretoken } = await new Settings(db).get(['csrfmiddlewaretoken']);
+    const { csrfmiddlewaretoken, downloadErrorResponses } = await new Settings(db).get([
+        'csrfmiddlewaretoken',
+        'downloadErrorResponses',
+    ]);
     const data = job.data;
 
     const formData = new FormData();
@@ -31,6 +35,9 @@ export default async function editScrobble(job: EditScrobbleJob, db: ScrubblerDB
         }
     }
     const response = await postRequest(url, formData);
+    if (downloadErrorResponses && (await indicatesError(response))) {
+        sendDownloadMessage(response, job);
+    }
 
     if (response.status === 200) {
         await db
@@ -67,6 +74,7 @@ export default async function editScrobble(job: EditScrobbleJob, db: ScrubblerDB
         }
         return { job, success: true };
     } else {
+        error(`editScrobble got bad response for jobId ${job.id}`, response);
         return { job, success: false };
     }
 }
@@ -208,4 +216,28 @@ async function maintainEdits(data: ExtendedEditFormValues, db: ScrubblerDB) {
     } catch (err) {
         error('catched an error in maintainEdits.', err);
     }
+}
+
+async function indicatesError(response: Response) {
+    response = response.clone();
+    const parser = new DOMParser();
+    const dom = parser.parseFromString(await response.text(), 'text/html');
+    return Boolean(dom.querySelector('div.alert-danger'));
+}
+
+async function sendDownloadMessage(response: Response, job: EditScrobbleJob) {
+    response = response.clone();
+    const content = [
+        JSON.stringify(job, null, 2),
+        response.url,
+        JSON.stringify(Object.fromEntries(response.headers), null, 2),
+        JSON.stringify(await response.text(), null, 2),
+    ].join('\n\n');
+
+    messageBackground({
+        type: 'DOWNLOAD_FILE',
+        filename: `edit-scrobble/${response.status}-${job.retries}-${job.id}.txt`,
+        bits: new Blob([content]),
+        mimeType: 'text/plain',
+    });
 }

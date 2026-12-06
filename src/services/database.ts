@@ -67,6 +67,7 @@ export class ScrubblerDB extends Dexie {
                 { name: 'pageReloadChecked', value: false },
                 { name: 'pageReloadUrl', value: '' },
                 { name: 'loggingEnabled', value: false },
+                { name: 'downloadErrorResponses', value: false },
             ]);
         });
     }

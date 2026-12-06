@@ -4,6 +4,7 @@
  */
 
 import { emptyScrubblerItem } from './scrubbler.ts';
+import { log } from '../services/logger.ts';
 import { scrobbleFields, ScrobbleFieldKey, ScrobbleBase } from '../types/lastfm.ts';
 import { ScrubblerItem } from '../types/scrubbler.ts';
 
@@ -24,13 +25,40 @@ export function getUserName() {
 }
 
 export function isLastfmPro(): boolean {
-    const data = document.querySelector<HTMLElement>('#tlmdata')?.dataset.tealiumData;
-    if (data) {
-        return JSON.parse(data).userType === 'paid';
-    }
-    return Array.from(document.querySelectorAll('script')).some((script) =>
-        script.textContent.includes("'user_type': 'paid'"),
+    const isSubscriber = Boolean(
+        document.querySelector('header span.user-status-subscriber'),
     );
+    if (isSubscriber) {
+        log('isLastfmPro found user-status-subscriber');
+        return true;
+    }
+
+    let regex = /(['"])user_type\1\s*:\s*(['"])paid\2/;
+    const hasPaid = Array.from(document.querySelectorAll('script')).some((script) =>
+        regex.test(script.textContent),
+    );
+    if (hasPaid) {
+        log('isLastfmPro found user_type: paid');
+        return true;
+    }
+
+    const hasEdit = Boolean(
+        document.querySelector('form[data-edit-album],form[data-edit-scrobble]'),
+    );
+    if (hasEdit) {
+        log('isLastfmPro found editForm');
+        return true;
+    }
+
+    // this check worked before Nov. 11, 2026, but maybe it comes back
+    const data = document.querySelector<HTMLElement>('#tlmdata')?.dataset.tealiumData;
+    if (data && JSON.parse(data)?.userType === 'paid') {
+        log('isLastfmPro found userType: paid in tealiumData');
+        return true;
+    }
+
+    log('isLastfmPro could not find evidence of a pro account');
+    return false;
 }
 
 // forms added by Bulk Edit userscript have additional data-bulk-edit-scrobbles attribute

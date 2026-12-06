@@ -30,32 +30,37 @@ import Settings from './services/settings.ts';
 import SiteImprover from './services/site-improver.ts';
 import type { Message } from './types/messages.ts';
 
-const userName = getUserName();
+init();
 
-if (userName !== '' && isLastfmPro()) {
-    // listen for messages from background
-    namespace.runtime.onMessage.addListener((message: Message) => {
-        const { type } = message;
-        if (type === 'RUNNING_MANDATE') {
-            startBackgroundOperations(userName);
-        } else if (type === 'EXTERNAL_EDIT_SCROBBLE') {
-            externalEditScrobble(message.data);
-        } else if (type === 'EXTERNAL_EDIT_ALBUM') {
-            externalEditAlbum(message.data);
-        } else if (type === 'EXTERNAL_DELETE_ITEM') {
-            externalDeleteItem(message.subject, message.item);
-        } else if (type === 'EXTERNAL_DELETE_SCROBBLE') {
-            externalDeleteScrobble(message.data);
-        } else if (type === 'EXTERNAL_DELETE_TRACKEDIT') {
-            externalDeleteTrackedit(message.data);
-        } else if (type === 'RELOAD_TAB') {
-            loadUrl(message.url, true);
-        }
-    });
-    messageBackground({ type: 'CONTENT_READY' });
-    startPlugins(userName);
-} else {
-    log('not logged in or not a last.fm pro account!');
+async function init() {
+    const userName = getUserName();
+    const isPro = await retryUntilTrue(isLastfmPro, 5, 200);
+
+    if (userName !== '' && isPro) {
+        // listen for messages from background
+        namespace.runtime.onMessage.addListener((message: Message) => {
+            const { type } = message;
+            if (type === 'RUNNING_MANDATE') {
+                startBackgroundOperations(userName);
+            } else if (type === 'EXTERNAL_EDIT_SCROBBLE') {
+                externalEditScrobble(message.data);
+            } else if (type === 'EXTERNAL_EDIT_ALBUM') {
+                externalEditAlbum(message.data);
+            } else if (type === 'EXTERNAL_DELETE_ITEM') {
+                externalDeleteItem(message.subject, message.item);
+            } else if (type === 'EXTERNAL_DELETE_SCROBBLE') {
+                externalDeleteScrobble(message.data);
+            } else if (type === 'EXTERNAL_DELETE_TRACKEDIT') {
+                externalDeleteTrackedit(message.data);
+            } else if (type === 'RELOAD_TAB') {
+                loadUrl(message.url, true);
+            }
+        });
+        messageBackground({ type: 'CONTENT_READY' });
+        startPlugins(userName);
+    } else {
+        log('not logged in or not a last.fm pro account!');
+    }
 }
 
 // executed in every last.fm tab
@@ -293,4 +298,17 @@ async function waitingActivities(
             ]);
         }
     }
+}
+
+async function retryUntilTrue(fn: () => boolean, maxAttempts: number, delayMs = 500) {
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        if (fn() === true) {
+            return true;
+        }
+
+        if (attempt < maxAttempts) {
+            await new Promise((resolve) => setTimeout(resolve, delayMs));
+        }
+    }
+    return false;
 }

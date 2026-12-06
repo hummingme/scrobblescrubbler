@@ -10,7 +10,7 @@ import { JobType } from '../types/jobs.ts';
 import { JobsChangedMessage } from '../types/messages.ts';
 
 export async function waitingJobsCount(db: ScrubblerDB, type?: JobType, init?: boolean) {
-    return await db.jobs
+    const waitingJobs = await db.jobs
         .where('state')
         .equals('waiting')
         .and(
@@ -20,6 +20,20 @@ export async function waitingJobsCount(db: ScrubblerDB, type?: JobType, init?: b
                     ('init' in job.data && job.data.init === true)),
         )
         .count();
+
+    const retryJobs = await db.jobs
+        .where('state')
+        .equals('failed')
+        .and(
+            (job) =>
+                job.retries < 5 &&
+                (typeof type === 'undefined' || job.job === type) &&
+                (typeof init === 'undefined' ||
+                    ('init' in job.data && job.data.init === true)),
+        )
+        .count();
+
+    return waitingJobs + retryJobs;
 }
 
 let lastJobsCount = 0;

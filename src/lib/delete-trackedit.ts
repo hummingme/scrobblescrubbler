@@ -4,18 +4,24 @@
  */
 
 import { getUserName } from './lastfm-page.ts';
+import { messageBackground } from './message-background.ts';
 import postRequest from './post-request.ts';
 import { openDatabase, ScrubblerDB } from '../services/database.ts';
 import EditsFetcher from '../services/edits-fetcher.ts';
+import { error } from '../services/logger.ts';
 import Settings from '../services/settings.ts';
-import { DeleteTrackEditFormValues } from '../types/lastfm.ts';
+import { DeleteTrackEditFormValues, TrackEdit } from '../types/lastfm.ts';
 import type { DeleteEditJob } from '../types/jobs.ts';
 
 export async function deleteTrackedit(job: DeleteEditJob, db: ScrubblerDB) {
     const url = 'https://www.last.fm/settings/subscription/automatic-edits/tracks?page=1';
-    const { csrfmiddlewaretoken } = await new Settings(db).get(['csrfmiddlewaretoken']);
+    const { csrfmiddlewaretoken, downloadErrorResponses } = await new Settings(db).get([
+        'csrfmiddlewaretoken',
+        'downloadErrorResponses',
+    ]);
     const row = await db.edits.where('hash').equals(job.data.hash).first();
     if (!row) {
+        error(`deleteTrackedit failed to find edit for hash: ${job.data.hash}`);
         return { job, success: false };
     }
     const formData = new FormData();
@@ -31,10 +37,16 @@ export async function deleteTrackedit(job: DeleteEditJob, db: ScrubblerDB) {
     formData.append('album_artist_name_original', row['album_artist_name_original']);
 
     const response = await postRequest(url, formData);
-    if (response.status === 200) {
+    const hasError = new URL(response.url).searchParams.get('error') === 'delete';
+
+    if (response.status === 200 && !hasError) {
         await deleteTrackeditData(row.hash, db);
         return { job, success: true };
     } else {
+        error(`deleteTrackedit got bad response for jobId ${job.id}`, response);
+        if (downloadErrorResponses) {
+            sendDownloadMessage(response, job, row);
+        }
         return { job, success: false };
     }
 }
@@ -60,4 +72,26 @@ async function deleteTrackeditData(hash: string, db: ScrubblerDB) {
         .catch((err) => {
             throw Error('deleteAutomaticEdit', err);
         });
+}
+
+async function sendDownloadMessage(
+    response: Response,
+    job: DeleteEditJob,
+    row: TrackEdit,
+) {
+    response = response.clone();
+    const content = [
+        JSON.stringify(row, null, 2),
+        JSON.stringify(job, null, 2),
+        response.url,
+        JSON.stringify(Object.fromEntries(response.headers), null, 2),
+        JSON.stringify(await response.text(), null, 2),
+    ].join('\n\n');
+
+    messageBackground({
+        type: 'DOWNLOAD_FILE',
+        filename: `delete-edits/${response.status}-${job.retries}-${job.data.hash}.txt`,
+        bits: new Blob([content]),
+        mimeType: 'text/plain',
+    });
 }

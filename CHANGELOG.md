@@ -1,3 +1,9 @@
+# v1.2.2
+Released on 2026/12/06
+- Updated Lastfm Pro detection due to ongoing changes of the Last.fm page source. Additionally, retry attempts have been added in case there are delays in rendering the page.
+- Failed jobs that are available for retry are now added to the number of open jobs.
+- Added a new `downloadErrorResponses` setting for debugging of faulty last.fm responses. This requires rebuilding the extension with the `downloads` permission added to the manifest file.
+
 # v1.2.1
 Released on 2026/11/24
 - The Last.fm Pro detection has been updated due to changes in the HTML code of the Last.fm page.

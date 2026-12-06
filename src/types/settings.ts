@@ -17,6 +17,7 @@ export interface SettingTypes {
     pageReloadChecked: boolean;
     pageReloadUrl: string;
     loggingEnabled: boolean;
+    downloadErrorResponses: boolean;
 }
 
 export type SettingKey = keyof SettingTypes;

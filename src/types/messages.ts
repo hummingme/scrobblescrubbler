@@ -26,6 +26,7 @@ export type Message =
     | CheckNowMessage
     | CheckScrobbleMessage
     | ContentReadyMessage
+    | DownloadFileMessage
     | ExternalDeleteItemMessage
     | ExternalDeleteScrobbleMessage
     | ExternalDeleteTrackeditMessage
@@ -56,6 +57,12 @@ export type CheckScrobbleMessage = {
 };
 export type ContentReadyMessage = {
     type: 'CONTENT_READY';
+};
+export type DownloadFileMessage = {
+    type: 'DOWNLOAD_FILE';
+    filename: string;
+    bits: Blob;
+    mimeType: string;
 };
 export type ExternalDeleteItemMessage = {
     type: 'EXTERNAL_DELETE_ITEM';

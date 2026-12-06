@@ -103,6 +103,7 @@ export default class JobRunner {
             .modify((job) => {
                 job.state = 'failed';
                 job.retries += 1;
+                job.modified = Date.now();
             });
     }
     runningStatistics() {
